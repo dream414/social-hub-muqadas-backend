@@ -5,7 +5,7 @@ const userroute = require("./routers/useroutes");
 const postroute = require("./routers/postroutes");
 
 const app = express();
-
+app.use(cors())
 app.use(express.json());
 
 app.use(express.urlencoded({
