@@ -1,62 +1,144 @@
-const usermodel= require("../models/usermodel");
+const usermodel = require("../models/usermodel");
 const bcrypt = require("bcrypt");
-const jwt = require("jsonwebtoken")
+const jwt = require("jsonwebtoken");
 
+// Create User
+const createduser = (req, res) => {
+  const { username, password, email } = req.body;
 
+  bcrypt.genSalt(12, function (err, salt) {
+    bcrypt.hash(password, salt, async function (err, hash) {
+      try {
+        await usermodel.create({
+          username,
+          password: hash,
+          email,
+        });
 
+        const token = jwt.sign(
+          { email: email },
+          process.env.JWT_SECRET
+        );
 
-const createduser=(req,res)=>{
- const {username,password,email}   =req.body
-// password hash
- bcrypt.genSalt(12,function(err,salt){
-    bcrypt.hash(password,salt, async(err,hash)=>{
-// try and catch
-try{
-    await usermodel.create({
-username ,
-password:hash,
-email,
+        res.cookie("token", token, {
+          httpOnly: true,
+        });
 
-    })
+        res.status(201).json({
+          message: "User Created Successfully",
+        });
 
-    let token = jwt.sign({email:email},process.env.JWT_SECRET);
-    res.cookie("token",token)
-    res.status(201).send("created user")
-}catch(error){
-   console.error(error.message)
-}
-    }
-    )
- })
-
-}
-
-const logout = (req, res) => {
-    res.clearCookie("token");
-    res.status(200).send("SuccessfullyLogged out ");
+      } catch (error) {
+        res.status(500).json({
+          message: error.message,
+        });
+      }
+    });
+  });
 };
 
-const louged= async(req,res)=>{
-try{
- let user = await usermodel.findOne({email:req.body.email})
-if(!user){console.log("Somethings went wrong")};
+// Login
+const louged = async (req, res) => {
+  try {
 
-bcrypt.compare(req.body.password,user.password , function(err,result){
-if(!result){console.log("Somethings went wrong")}
+    const user = await usermodel.findOne({
+      email: req.body.email,
+    });
 
-let token =jwt.sign({email:req.body.email},process.env.JWT_SECRET);
- res.cookie("token", token);
+    if (!user) {
+      return res.status(404).json({
+        message: "User Not Found",
+      });
+    }
 
-})
-}catch (error) {
-    res.status(500).send(error.message);
-}
-}
+    bcrypt.compare(
+      req.body.password,
+      user.password,
+      function (err, result) {
 
-const uploadpic = async (req,res) => {
-     const user=await usermodel.findOne({email:req.user.email})
-     user.profile  =req.file.filename;
-   await  user.save()
-    res.status(201).send("done data")
-}
-module.exports= {createduser,logout,louged,uploadpic}
+        if (!result) {
+          return res.status(400).json({
+            message: "Invalid Password",
+          });
+        }
+
+        const token = jwt.sign(
+          { email: user.email },
+          process.env.JWT_SECRET
+        );
+
+        res.cookie("token", token, {
+          httpOnly: true,
+        });
+
+        res.status(200).json({
+          message: "Login Successfully",
+          user,
+        });
+
+      }
+    );
+
+  } catch (error) {
+    res.status(500).json({
+      message: error.message,
+    });
+  }
+};
+
+// Logout
+const logout = (req, res) => {
+  res.clearCookie("token");
+  res.json({
+    message: "Logout Successfully",
+  });
+};
+
+// Upload Profile Picture
+const uploadpic = async (req, res) => {
+
+  const user = await usermodel.findOne({
+    email: req.user.email,
+  });
+
+  user.profile = req.file.filename;
+
+  await user.save();
+
+  res.json({
+    message: "Profile Uploaded Successfully",
+  });
+
+};
+
+// ************ NEW PROFILE API ************
+
+const profile = async (req, res) => {
+
+  try {
+
+    const user = await usermodel
+      .findOne({
+        email: req.user.email,
+      })
+      .populate("posts");
+
+    res.json(user);
+
+  } catch (error) {
+
+    res.status(500).json({
+      message: error.message,
+    });
+
+  }
+
+};
+
+module.exports = {
+  createduser,
+  louged,
+  logout,
+  uploadpic,
+  profile,
+};
